@@ -12,8 +12,11 @@ being rebranded to **royale-bot** and is published to Docker Hub as
 
 ## Ground rules (learned the hard way)
 - **No upstream PRs.** `origin` = `EKKO/learnAI/ekko-studio` (read-only reference).
-  `fork` = `royaleabdu/ekko-studio` (push target). Pull from `fork`, never `origin`,
+  `fork` = `royaleabdu/royale-bot` (push target; the GitHub repo was renamed from
+  `ekko-studio` to `royale-bot` — old URL redirects). Pull from `fork`, never `origin`,
   unless deliberately cherry-picking an upstream commit.
+- **Integration branch:** local `fork-main` tracks `fork/main`. Ship with
+  `git push fork fork-main:main` (uses Git Credential Manager `royaleabdu`; user enters PAT).
 - **Never put tokens in chat.** GitHub PAT (scope `repo`) for git; Docker Hub PAT
   (Read & Write) for `docker push`. Credentials live in Git Credential Manager /
   `docker login`.
