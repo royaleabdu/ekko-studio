@@ -248,6 +248,12 @@ export const SESSIONS_SCHEMA: Record<string, string> = {
 
 export const SESSIONS_INDEXES = {
   idx_sessions_category_id: 'CREATE INDEX IF NOT EXISTS idx_sessions_category_id ON sessions(category_id)',
+  // Hot path: listSessions ORDER BY is_pinned DESC, last_active DESC, id DESC.
+  idx_sessions_order: 'CREATE INDEX IF NOT EXISTS idx_sessions_order ON sessions(is_pinned DESC, last_active DESC, id DESC)',
+  // personSessionIds: WHERE CAST(studio_user_id AS TEXT)=? AND id LIKE 'person-main-%'.
+  idx_sessions_studio_user: 'CREATE INDEX IF NOT EXISTS idx_sessions_studio_user ON sessions(studio_user_id)',
+  // Source filters in listSessions / count.
+  idx_sessions_source: 'CREATE INDEX IF NOT EXISTS idx_sessions_source ON sessions(source)',
 }
 
 export const MESSAGES_TABLE = 'messages'
@@ -1752,6 +1758,8 @@ export function initAllHermesTables(): void {
     // these on every startup as well: completion uses the unique run key.
     createIndexes(db, RUN_USAGE_INDEXES)
     db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_parent_run ON ${USAGE_TABLE}(session_id, parent_run_id)`)
+    // getRecordedSessionTokensBatch: WHERE source=? AND session_id IN (...) GROUP BY session_id.
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_usage_source_session ON ${USAGE_TABLE}(source, session_id)`)
 
     // Session store
     syncTable(WORKSPACE_DIRECTORIES_TABLE, WORKSPACE_DIRECTORIES_SCHEMA, {
@@ -1792,6 +1800,8 @@ export function initAllHermesTables(): void {
     db.exec(MESSAGES_INDEX)
     db.exec('CREATE INDEX IF NOT EXISTS idx_messages_session_run ON messages(session_id,run_marker,id)')
     db.exec("CREATE INDEX IF NOT EXISTS idx_messages_person_timeline ON messages(session_id,timestamp*1000,printf('%020d',id))")
+    // Correlated preview subqueries: WHERE session_id=? [AND role IN(...)] ORDER BY timestamp DESC, id DESC LIMIT 1.
+    db.exec('CREATE INDEX IF NOT EXISTS idx_messages_session_ts ON messages(session_id, timestamp DESC, id DESC)')
     syncTable(SKILL_USAGE_EVENTS_TABLE, SKILL_USAGE_EVENTS_SCHEMA, {
       indexes: SKILL_USAGE_EVENTS_INDEXES,
     })

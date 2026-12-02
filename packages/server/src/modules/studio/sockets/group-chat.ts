@@ -4113,7 +4113,7 @@ export class GroupChatServer {
             void this.dispatchPendingHandoffs().catch((error) => {
                 logger.warn(`[GroupChat] handoff dispatcher tick failed: ${error instanceof Error ? error.message : String(error)}`)
             })
-        }, 1_000)
+        }, 5_000)
         this.handoffDispatcherTimer.unref?.()
     }
 
