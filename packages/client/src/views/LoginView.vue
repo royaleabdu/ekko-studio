@@ -55,11 +55,20 @@ async function handlePasswordLogin() {
     const session = await loginWithPassword(username.value.trim(), password.value);
     setApiKey(session.token);
     activateUserTheme(session.userId, session.theme);
-    await router.replace(resolveLoginRedirect(route.query.redirect));
+    // Failsafe: never leave the login button spinning forever if the server is
+    // slow/blocked (e.g. event-loop starvation). Surface a retryable error instead.
+    await Promise.race([
+      router.replace(resolveLoginRedirect(route.query.redirect)),
+      new Promise<void>((_, reject) =>
+        setTimeout(() => reject(Object.assign(new Error('Server is slow to respond. Please retry.'), { status: 408 })), 20000),
+      ),
+    ]);
   } catch (err: any) {
     if (err.status === 429 || err.status === 503) {
       errorMsg.value = t("login.tooManyAttempts");
       showLockResetHint.value = true;
+    } else if (err.status === 408) {
+      errorMsg.value = err.message;
     } else {
       errorMsg.value = err.message || t("login.invalidCredentials");
     }

@@ -1,4 +1,5 @@
 import { config } from '../../studio/public/config'
+import { updateChecksDisabled } from '../../studio/public/runtime-environment'
 import { AgentUpdatePolicy } from '../../studio/public/agent-update-policy'
 import { getCodingAgentDefinitions, checkUpdateAgent, installCodingAgent, type CodingAgentInstallOptions } from './index'
 import { codingAgentRunManager } from './runtime/run-manager'
@@ -29,7 +30,7 @@ export async function checkAgentUpdateAndPublish(id: string) {
 }
 let started: Promise<void>|null=null
 export async function getAgentUpdateManager():Promise<AgentUpdatePolicy>{
- if(!started)started=loadPolicy().then(()=>policy.start())
+ if(!started)started=loadPolicy().then(()=>{ if(!updateChecksDisabled()) return policy.start() })
  await started;return policy
 }
 

@@ -1,4 +1,5 @@
 import { getPluginAgentUpdates } from '../agents/plugin-update-policy'
+import { updateChecksDisabled } from '../../public/runtime-environment'
 import { join } from 'node:path'
 import type { ApiRequest, Json, PluginIdentity } from '../../contracts/plugins'
 import { config } from '../../public/config'
@@ -116,7 +117,11 @@ export async function startPluginHost(loopbackBaseUrl: string): Promise<void> {
   getPluginDevelopment().watch()
   try { await ensureBuiltinPlugins() }
   catch (error) { logger.warn({ error }, 'Unable to reconcile bundled Studio plugins') }
-  getPluginAgentUpdates().start()
+  // FIX (event-loop blocking): periodic plugin update checks shell out to npm/CLIs and
+  // can stall the single-threaded server for the subprocess duration (very slow in a
+  // container). Skip them by default under Docker; see updateChecksDisabled().
+  if (!updateChecksDisabled()) getPluginAgentUpdates().start()
+  else logger.info('[plugins] periodic agent update checks disabled (HERMES_WEB_UI_DISABLE_UPDATE_CHECKS)')
   unsubscribe = businessEvents.subscribe('studio-plugins', async event => {
     const envelope = pluginEventData(event)
     if (!envelope) return
