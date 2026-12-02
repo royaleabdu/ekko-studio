@@ -56,6 +56,10 @@ RUN npm run verify:sharp-runtime
 FROM runtime
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/bin ./bin
+# Normalize shell script line endings to LF (defends against CRLF checkouts):
+# a CRLF shebang breaks Linux with "env: 'bash\r': No such file or directory".
+RUN find /app/bin -type f -name '*.sh' -exec sed -i 's/\r$//' {} + \
+    && chmod +x /app/bin/*.sh
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules
 

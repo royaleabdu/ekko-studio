@@ -96,6 +96,47 @@ function endpointIndex(catalog: ModelCatalog): Map<string, EndpointEntry[]> {
   return index
 }
 
+type RankedMatch = CatalogModelMatch & { rank: number }
+type ModelFallbackIndex = {
+  byExactKey: Map<string, RankedMatch[]>
+  byLower: Map<string, RankedMatch[]>
+  byTail: Map<string, RankedMatch[]>
+}
+const fallbackIndexes = new WeakMap<ModelCatalog, ModelFallbackIndex>()
+/**
+ * The model-name fallback used to scan every provider's models on each call
+ * (O(catalog) per lookup, O(N^2) per /available-models response). Index the
+ * same rank-0/1/2 matches once per catalog so the fallback is O(1).
+ */
+function fallbackIndex(catalog: ModelCatalog): ModelFallbackIndex {
+  const cached = fallbackIndexes.get(catalog)
+  if (cached) return cached
+  const byExactKey = new Map<string, RankedMatch[]>()
+  const byLower = new Map<string, RankedMatch[]>()
+  const byTail = new Map<string, RankedMatch[]>()
+  const push = (map: Map<string, RankedMatch[]>, key: string, value: RankedMatch) => {
+    const list = map.get(key)
+    if (list) list.push(value)
+    else map.set(key, [value])
+  }
+  for (const [provider, entry] of Object.entries(catalog)) {
+    for (const [modelId, model] of Object.entries(entry.models || {})) {
+      push(byExactKey, modelId, { provider, modelId, model, matchedBy: 'model', rank: 0 })
+      push(byLower, modelId.toLowerCase(), { provider, modelId, model, matchedBy: 'model', rank: 1 })
+      const keyTail = modelIdTail(modelId)
+      if (keyTail) push(byTail, keyTail, { provider, modelId, model, matchedBy: 'model', rank: 2 })
+      if (model.id) {
+        push(byLower, model.id.toLowerCase(), { provider, modelId, model, matchedBy: 'model', rank: 1 })
+        const idTail = modelIdTail(model.id)
+        if (idTail) push(byTail, idTail, { provider, modelId, model, matchedBy: 'model', rank: 2 })
+      }
+    }
+  }
+  const index: ModelFallbackIndex = { byExactKey, byLower, byTail }
+  fallbackIndexes.set(catalog, index)
+  return index
+}
+
 function modelSignature(model: CatalogModel): string {
   return JSON.stringify([model.limit, model.cost, model.reasoning, model.reasoning_options, model.attachment, model.modalities])
 }
@@ -140,8 +181,19 @@ export function resolveCatalogModel(catalog: ModelCatalog, query: CatalogModelQu
       if (selected) return selected
     }
   }
-  const matches = Object.entries(catalog).flatMap(([provider, entry]) => modelMatches(entry.models || {}, id, false)
-    .map(match => ({ provider, modelId: match.modelId, model: match.model, matchedBy: 'model' as const, rank: match.rank })))
+  const index = fallbackIndex(catalog)
+  const lower = id.toLowerCase()
+  const tail = modelIdTail(id)
+  const matches: RankedMatch[] = []
+  const exact = index.byExactKey.get(id)
+  if (exact) matches.push(...exact)
+  const lowered = index.byLower.get(lower)
+  if (lowered) matches.push(...lowered)
+  if (tail) {
+    const tailed = index.byTail.get(tail)
+    if (tailed) matches.push(...tailed)
+  }
+  if (!matches.length) return undefined
   const rank = Math.min(...matches.map(match => match.rank))
   return chooseMatch(matches.filter(match => match.rank === rank))
 }

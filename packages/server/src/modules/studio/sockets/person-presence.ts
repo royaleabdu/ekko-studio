@@ -35,7 +35,7 @@ export class PersonPresenceSocketServer {
       }
     })
     // Server time drives sleep even when every browser is backgrounded. Poll only connected accounts.
-    this.timer = setInterval(() => void this.refresh(), 1000)
+    this.timer = setInterval(() => void this.refresh(), 10000)
     this.timer.unref?.()
   }
 
