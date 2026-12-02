@@ -8,7 +8,7 @@ export interface AuthStatus {
 }
 
 export async function fetchAuthStatus(): Promise<AuthStatus> {
-  const res = await fetch(deploymentUrl('/api/auth/status'))
+  const res = await fetch(deploymentUrl('/api/auth/status'), { signal: AbortSignal.timeout(15000) })
   if (!res.ok) throw new Error('Failed to fetch auth status')
   return res.json()
 }
@@ -24,6 +24,7 @@ export async function loginWithPassword(username: string, password: string): Pro
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ username, password }),
+    signal: AbortSignal.timeout(20000),
   })
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
