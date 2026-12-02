@@ -62,6 +62,8 @@ Branches merged into `fork/main`:
     `GET /api/hermes/available-models` was **O(models × catalog)** over ~326 providers.
     Fix: per-catalog `WeakMap` index of the same rank-0/1/2 matches → fallback O(1),
     behavior unchanged. Test: `tests/server/model-metadata-resolve.test.ts`.
+    **Confirmed on the NAS:** opening features now spikes CPU ~50% then drops to idle
+    <10% within ~1s (was pegged ~100% of one core continuously).
   - Added indexes (idempotent, apply to existing DBs on startup) in `schemas.ts`:
     `sessions(is_pinned DESC,last_active DESC,id DESC)`, `sessions(studio_user_id)`,
     `sessions(source)`, `messages(session_id,timestamp DESC,id DESC)`,
