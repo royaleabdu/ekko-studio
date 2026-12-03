@@ -1,6 +1,7 @@
 import { startCodexApprovalTurn } from '../codex/approval-turn'
 import type { NativeTurnHost } from './turn-host'
 import { acpApprovalArgs, startAcpChatTurn } from './acp-chat-turn'
+import { isTransientProviderError, retryDelayMs, retrySettingsFromEnv, transientReasonText } from './provider-error'
 import { approvalChoices, approvalGrantKey, hasApprovalGrant, rememberApprovalGrant, type ApprovalChoice, type ToolApproval } from '../../../studio/public/agent-approvals'
 import { codingAgentWorkingDirectory } from './workspace'
 import { startOpenCodeTurn as startOpenCodeTurnProcess } from '../opencode/chat-turn'
@@ -254,6 +255,12 @@ export interface ManagedCodingAgentRun {
   piTextBuffer?: string
   piCurrentMessageText?: string
   piRpcRequests?: Map<string, PiRpcPendingRequest>
+  /** Params of the current turn, kept so a transient provider failure can replay it. */
+  retryTurn?: { input: string; systemPrompt: string; images: CodingAgentImageInput[]; approvalArgs?: string[] }
+  /** 1-based retry attempt counter for the current turn (0 = first try). */
+  retryAttempt?: number
+  /** Pending scheduled retry timer. */
+  retryTimer?: ReturnType<typeof setTimeout>
 }
 
 interface CodingAgentRunSendOptions {
@@ -925,38 +932,28 @@ export class CodingAgentRunManager {
     this.emitTerminalStatus(run, 'Input sent to coding agent.')
     this.startWorkspaceRunDiff(run)
     const approvalArgs = acpApprovalArgs(run.launch)
+    // Fresh user turn: reset the transient-retry counter and remember params so a
+    // rolling / overloaded / model-switching provider failure can replay this exact
+    // turn automatically instead of ending the run ("unfinished steps remain").
+    run.retryAttempt = 0
+    run.retryTurn = { input: text, systemPrompt, images, ...(approvalArgs ? { approvalArgs } : {}) }
+    this.dispatchTurn(run, text, systemPrompt, images, approvalArgs)
+    return { runId: run.id, messageId }
+  }
+
+  /** Route one turn to the correct harness starter. Shared by send() and retry replay. */
+  private dispatchTurn(run: ManagedCodingAgentRun, text: string, systemPrompt: string, images: CodingAgentImageInput[], approvalArgs?: string[]) {
     if (isNativeCodingAgent(run.launch.agentId) || approvalArgs) {
       this.startNativeTurn(run, text, systemPrompt, images, approvalArgs)
-      return { runId: run.id, messageId }
+      return
     }
-    if (run.launch.agentId === 'claude-code') {
-      this.startClaudePrintTurn(run, text, systemPrompt, images)
-      return { runId: run.id, messageId }
-    }
-    if (run.launch.agentId === 'codex') {
-      this.startCodexExecTurn(run, text, systemPrompt, images)
-      return { runId: run.id, messageId }
-    }
-    if (run.launch.agentId === 'grok') {
-      this.startGrokPrintTurn(run, text, systemPrompt, images)
-      return { runId: run.id, messageId }
-    }
-    if (run.launch.agentId === 'antigravity') {
-      this.startAntigravityPrintTurn(run, text, systemPrompt, images)
-      return { runId: run.id, messageId }
-    }
-    if (run.launch.agentId === 'cursor') {
-      this.startCursorPrintTurn(run, text, systemPrompt, images)
-      return { runId: run.id, messageId }
-    }
-    if (run.launch.agentId === 'dsh') {
-      this.startDshTurn(run, text, systemPrompt, images)
-      return { runId: run.id, messageId }
-    }
-    if (run.launch.agentId === 'opencode') {
-      this.startOpenCodeTurn(run, text, systemPrompt, images)
-      return { runId: run.id, messageId }
-    }
+    if (run.launch.agentId === 'claude-code') { this.startClaudePrintTurn(run, text, systemPrompt, images); return }
+    if (run.launch.agentId === 'codex') { this.startCodexExecTurn(run, text, systemPrompt, images); return }
+    if (run.launch.agentId === 'grok') { this.startGrokPrintTurn(run, text, systemPrompt, images); return }
+    if (run.launch.agentId === 'antigravity') { this.startAntigravityPrintTurn(run, text, systemPrompt, images); return }
+    if (run.launch.agentId === 'cursor') { this.startCursorPrintTurn(run, text, systemPrompt, images); return }
+    if (run.launch.agentId === 'dsh') { this.startDshTurn(run, text, systemPrompt, images); return }
+    if (run.launch.agentId === 'opencode') { this.startOpenCodeTurn(run, text, systemPrompt, images); return }
     if (run.launch.agentId === 'pi') {
       try {
         this.startPiRpcTurn(run, text, systemPrompt, images)
@@ -964,11 +961,10 @@ export class CodingAgentRunManager {
         run.turnActive = false
         throw err
       }
-      return { runId: run.id, messageId }
+      return
     }
     if (!run.pty) throw new Error('Coding agent terminal is not available')
     run.pty.write(`${text}\r`)
-    return { runId: run.id, messageId }
   }
 
   getRunInfo(sessionId: string): CodingAgentRunInfo | null {
@@ -1599,6 +1595,7 @@ export class CodingAgentRunManager {
     const shouldReportClosed = options.reportClosed !== false && (run.state.isWorking || Boolean(run.currentChild && !run.currentChild.killed))
     if (run.idleTimer) clearTimeout(run.idleTimer)
     if (run.currentChildKillTimer) clearTimeout(run.currentChildKillTimer)
+    if (run.retryTimer) { clearTimeout(run.retryTimer); run.retryTimer = undefined }
     run.nativeAcpTurn?.cancel()
     run.nativeAcpTurn?.dispose()
     run.dshTurn?.cancel()
@@ -2699,8 +2696,67 @@ export class CodingAgentRunManager {
     return true
   }
 
+  /**
+   * If a turn failed on a transient provider / model condition (rate limit, overload,
+   * model loading/switching, empty output, network blip), schedule a backoff replay of
+   * the same turn and return true. Returns false for genuine failures, exhausted/disabled
+   * retries, user stops, or pi (which has its own auto-retry) so the run fails as before.
+   */
+  private maybeScheduleTransientRetry(run: ManagedCodingAgentRun, errorText: string): boolean {
+    if (run.launch.agentId === 'pi') return false
+    if (run.exited || run.stoppedByUser) return false
+    if (!run.retryTurn) return false
+    const settings = retrySettingsFromEnv()
+    if (settings.maxAttempts <= 0) return false
+    const attempt = (run.retryAttempt || 0) + 1
+    if (attempt > settings.maxAttempts) return false
+    const combined = `${errorText || ''}\n${run.currentChildStderr || ''}`
+    if (!isTransientProviderError(combined)) return false
+    run.retryAttempt = attempt
+    const delayMs = retryDelayMs(attempt, settings)
+    const seconds = Math.max(1, Math.round(delayMs / 1000))
+    const reason = transientReasonText(combined)
+    this.emitToChat(run.launch.sessionId, 'agent.event', {
+      event: 'agent.event',
+      session_id: run.launch.sessionId,
+      source: 'coding_agent_retry',
+      text: `⏳ Provider/model "${reason}" — menunggu lalu melanjutkan otomatis (percobaan ${attempt}/${settings.maxAttempts}, ~${seconds}s).`,
+    })
+    logger.warn({ runId: run.id, sessionId: run.launch.sessionId, agent: run.launch.agentId, attempt, delayMs, reason }, '[coding-agent-run] transient provider failure; scheduling retry')
+    if (run.retryTimer) clearTimeout(run.retryTimer)
+    run.retryTimer = setTimeout(() => {
+      run.retryTimer = undefined
+      this.replayTurn(run)
+    }, delayMs)
+    run.retryTimer.unref?.()
+    return true
+  }
+
+  /** Re-run the remembered turn params after a transient failure, without a new user message. */
+  private replayTurn(run: ManagedCodingAgentRun) {
+    if (run.exited || run.stoppedByUser) return
+    const turn = run.retryTurn
+    if (!turn) return
+    // Reset per-turn print state so the starter begins cleanly (it resets the rest).
+    run.printCompleted = false
+    run.printText = ''
+    run.printTextStarted = false
+    run.terminalEventHandled = false
+    run.responseStartEmitted = false
+    run.currentChildStderr = ''
+    try {
+      this.dispatchTurn(run, turn.input, turn.systemPrompt, turn.images, turn.approvalArgs)
+    } catch (err) {
+      logger.warn({ err, runId: run.id }, '[coding-agent-run] retry replay failed to start')
+      this.failClaudePrintTurn(run, childProcessErrorMessage(err, run.launch.agentId))
+    }
+  }
+
   private failClaudePrintTurn(run: ManagedCodingAgentRun, errorText: string) {
     if (run.printCompleted) return
+    // A rolling / overloaded / model-switching provider (free omniroute, etc.) used to
+    // end the run right here. Wait and replay the same turn instead, for every harness.
+    if (this.maybeScheduleTransientRetry(run, errorText)) return
     this.recoverFailedNativeCompact(run, errorText)
     run.printCompleted = true
     const existingText = run.printText || ''
@@ -2746,8 +2802,16 @@ export class CodingAgentRunManager {
 
   private completeClaudePrintTurn(run: ManagedCodingAgentRun, usage?: any) {
     if (run.printCompleted) return
+    // Empty provider output (a rolling model returned nothing) used to be stored as an
+    // empty "success", which reads as "Run ended; unfinished steps remain". Replay the
+    // turn instead so the agent resumes and finishes, for every harness.
+    if (!run.printText?.trim() && this.maybeScheduleTransientRetry(run, 'empty output from provider')) {
+      run.printCompleted = true
+      return
+    }
     run.nativeCompactCommandActive = false
     run.printCompleted = true
+    run.retryAttempt = 0
     const text = run.printText || ''
     const output = run.printTextStarted
       ? [{
