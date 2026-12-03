@@ -1,9 +1,9 @@
 appId: com.hermeswebui.studio
-productName: Ekko Studio
+productName: ro-bot
 copyright: Copyright © 2026
 
 protocols:
-  - name: Ekko Studio provider import
+  - name: ro-bot provider import
     schemes:
       - ekko-studio
 
@@ -94,7 +94,7 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.inherit.plist
   extendInfo:
-    NSMicrophoneUsageDescription: "Ekko Studio uses the microphone for voice conversations and speech transcription."
+    NSMicrophoneUsageDescription: "ro-bot uses the microphone for voice conversations and speech transcription."
   artifactName: "Ekko.Studio-${version}-${arch}.${ext}"
 
 win:
