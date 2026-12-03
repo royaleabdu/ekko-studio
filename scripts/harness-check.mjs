@@ -451,8 +451,8 @@ for (const phrase of [
 // ("Missing release tag or asset name"); only /latest/<asset> is served.
 {
   const builderConfig = await readText('packages/desktop/electron-builder.yml')
-  const publishBlock = /^publish:\n(?:[ \t]+.*\n)*/m.exec(builderConfig)?.[0] ?? ''
-  const publishUrl = /^[ \t]+url:[ \t]*(\S+)[ \t]*$/m.exec(publishBlock)?.[1]
+  const publishBlock = /^publish:\r?\n(?:[ \t]+.*\r?\n)*/m.exec(builderConfig)?.[0] ?? ''
+  const publishUrl = /^[ \t]+url:[ \t]*(\S+)[ \t]*\r?$/m.exec(publishBlock)?.[1]
   if (!publishUrl) fail('packages/desktop/electron-builder.yml must declare the desktop publish url')
   if (new URL(publishUrl).pathname.replace(/\/+$/, '') !== '/latest') {
     fail(`desktop publish url must point at the /latest directory so installer assets resolve under it: ${publishUrl}`)
