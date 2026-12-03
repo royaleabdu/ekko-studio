@@ -1,8 +1,8 @@
-# Ekko Studio Privacy Notice
+# ro-bot Privacy Notice
 
 Effective date: 2026-10-20
 
-Ekko Studio is a self-hosted, local-first AI workspace maintained by EKKOLearnAI.
+ro-bot is a self-hosted, local-first AI workspace maintained by EKKOLearnAI.
 Local-first does not mean offline-only. This notice describes the application;
 your NAS administrator and the external services you select may have additional
 policies. Do not send data you are not authorized to disclose.

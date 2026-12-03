@@ -1,5 +1,5 @@
 <p align="center">
-  <strong>Ekko Studio</strong>
+  <strong>ro-bot</strong>
   <a href="./README_zh.md">中文</a>
 </p>
 
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/EKKOLearnAI/ekko-studio/releases/latest">Download Ekko Studio Desktop</a>
+  <a href="https://github.com/EKKOLearnAI/ekko-studio/releases/latest">Download ro-bot Desktop</a>
   ·
   <a href="https://ekkostudio.xyz/#/docs/getting-started">Documentation</a>
   ·
@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="./docs/screenshots/overview/new-chat.png" alt="Ekko Studio new-chat page with the Agent carousel and shared composer" width="960"/>
+  <img src="./docs/screenshots/overview/new-chat.png" alt="ro-bot new-chat page with the Agent carousel and shared composer" width="960"/>
 </p>
 
 <p align="center">
@@ -28,10 +28,11 @@
   <a href="https://github.com/EKKOLearnAI/ekko-studio/stargazers"><img src="https://img.shields.io/github/stars/EKKOLearnAI/ekko-studio?style=flat-square" alt="stars"/></a>
 </p>
 
-Ekko Studio was previously named Hermes Studio / Hermes Web UI. The GitHub
-repository is `EKKOLearnAI/ekko-studio`. The primary npm package is
-`ekko-studio`, with the `ekko-studio-web` command. The legacy `hermes-web-ui`
-package and command remain supported and receive the same releases.
+ro-bot is a private, self-hosted fork of Ekko Studio (formerly Hermes Studio /
+Hermes Web UI). It keeps the upstream `ekko-studio` / `hermes-web-ui` npm package
+names, `HERMES_*` environment variables and `~/.hermes-web-ui` data directory for
+compatibility, and is not contributed upstream. The upstream repository is
+`EKKOLearnAI/ekko-studio`.
 
 ## Screenshots
 
@@ -44,7 +45,7 @@ Captured from **v0.8.13** source on 2026-11-03, running locally with isolated da
 
 ## Core Capabilities
 
-| Area | What Ekko Studio does |
+| Area | What ro-bot does |
 | --- | --- |
 | Multi-agent runtime | Connects the agents listed below with streaming responses, tool traces, generated-file previews, persistent sessions, and standalone desktop chat windows. |
 | Studio workspace | Provides shared chats, group chat, global-agent runs, workflows, files, voice, media, devices, themes, logs, usage, and App connectivity across agent runtimes. |
@@ -299,7 +300,7 @@ ekko-studio-web reset-default-login
 - Hide Studio during capture on supported Windows/macOS setups; Linux capture uses X11 or the system Screenshot Portal according to the desktop environment
 - Uses Cloudflare download endpoints for desktop auto-update metadata and assets first
 - Falls back to GitHub Releases `latest` assets if the Cloudflare update feed is unavailable
-- Windows upgrades attempt to close an existing Ekko Studio process before replacing files
+- Windows upgrades attempt to close an existing ro-bot process before replacing files
 
 ---
 
@@ -307,7 +308,7 @@ ekko-studio-web reset-default-login
 
 ### Desktop App (Recommended)
 
-Download the latest **Ekko Studio** desktop installer from
+Download the latest **ro-bot** desktop installer from
 [GitHub Releases](https://github.com/EKKOLearnAI/ekko-studio/releases/latest).
 
 Desktop builds are published for macOS, Windows, and Linux, with separate
@@ -322,7 +323,7 @@ desktop app, bundled Hermes Agent CLI, and bundled server CLI do not conflict:
 
 | Command | Description |
 | --- | --- |
-| `ekko-studio` | Open the Ekko Studio desktop app |
+| `ekko-studio` | Open the ro-bot desktop app |
 | `ekko-studio cli ...` | Run the bundled Hermes Agent CLI |
 | `ekko-studio web ...` | Run the bundled `hermes-web-ui` command |
 | `ekko-studio -h` | Show wrapper help |
@@ -390,7 +391,7 @@ and package installs such as `pip install hermes-agent`.
 
 ## Studio Environment Variables
 
-These variables configure Ekko Studio, its local Hermes runtime integration, and development/preview helpers. Provider API keys and Hermes Agent settings are normally managed through Hermes profiles; environment variables here are process-level overrides.
+These variables configure ro-bot, its local Hermes runtime integration, and development/preview helpers. Provider API keys and Hermes Agent settings are normally managed through Hermes profiles; environment variables here are process-level overrides.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -440,7 +441,7 @@ These variables configure Ekko Studio, its local Hermes runtime integration, and
 | `HERMES_BRIDGE_MAX_TURNS` | profile/default | Maximum turn override for bridge runs. |
 | `HERMES_BRIDGE_SUPPRESS_PLATFORM_HINT` | `cli` | Controls bridge platform hint suppression passed to Hermes Agent. |
 | `HERMES_OPENROUTER_APP_REFERER` | `https://ekkostudio.xyz` | OpenRouter attribution referer sent by bridge runs. |
-| `HERMES_OPENROUTER_APP_TITLE` | `Ekko Studio` | OpenRouter attribution title sent by bridge runs. |
+| `HERMES_OPENROUTER_APP_TITLE` | `ro-bot` | OpenRouter attribution title sent by bridge runs. |
 | `HERMES_OPENROUTER_APP_CATEGORIES` | `cli-agent,personal-agent` | OpenRouter attribution categories sent by bridge runs. |
 | `HERMES_WEB_UI_MANAGED_GATEWAY` | enabled | Controls Studio-managed Hermes gateway process handling. Set `0`, `false`, `no`, or `off` to use `hermes gateway start` instead. |
 | `HERMES_WEB_UI_DISABLE_GATEWAY_AUTOSTART` | unset | Override the opt-in Hermes Gateway autostart policy. Set `1`, `true`, `yes`, or `on` to disable startup checks and configuration-driven reconciliation even when enabled in settings. |
@@ -569,7 +570,7 @@ full ownership tree, dependency rules, and API migration contract, see
 
 [BSL-1.1](./LICENSE)
 
-The license covers Ekko Studio, the `hermes-web-ui` npm package and CLI,
+The license covers ro-bot, the `hermes-web-ui` npm package and CLI,
 desktop applications, firmware, release
 artifacts, documentation, and associated files in this repository.
 
