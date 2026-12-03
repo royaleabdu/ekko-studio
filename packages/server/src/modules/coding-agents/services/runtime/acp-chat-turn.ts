@@ -42,7 +42,19 @@ export function startAcpChatTurn(definition: { name: string; acpArgs: readonly s
     mcpServers: acpMcpServers(run.launch.nativeMcpServers || {}),
     model: run.launch.mode === 'global' ? run.launch.model : undefined,
     reasoningEffort: run.launch.mode === 'global' ? run.launch.reasoningEffort : undefined,
-  }).then(reason => finish(['end_turn', 'max_tokens'].includes(reason) ? undefined : `${definition.name} stopped: ${reason}`, usage))
+  }).then(reason => {
+    // BUG-CHAT-001: `max_tokens` truncation used to be treated as a clean
+    // success, so a cut-off reply was stored as if complete (no marker, no
+    // continuation). Mark the in-memory assistant message as `length` for every
+    // ACP agent (not just pi) so the UI can show the reply was truncated.
+    if (reason === 'max_tokens') {
+      const truncated = [...run.state.messages]
+        .reverse()
+        .find(message => message.runMarker === run.runMarker && message.role === 'assistant' && !message.tool_calls?.length)
+      if (truncated) truncated.finish_reason = 'length'
+    }
+    finish(['end_turn', 'max_tokens'].includes(reason) ? undefined : `${definition.name} stopped: ${reason}`, usage)
+  })
     .catch(error => { finish(host.processError(error)); host.terminate(child) })
     .finally(() => {
       connection?.dispose()
