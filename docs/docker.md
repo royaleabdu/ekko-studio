@@ -7,7 +7,7 @@ This repository ships an environment-variable driven Docker Compose setup.
 ### Pull pre-built image (Recommended)
 
 ```bash
-WEBUI_IMAGE=ekkoye8888/hermes-web-ui docker compose up -d
+WEBUI_IMAGE=royaleabdu/ro-bot docker compose up -d
 docker compose logs -f hermes-webui
 ```
 
@@ -48,7 +48,7 @@ All key runtime settings are configured from compose variables.
 | `STUDIO_P2P_ADVERTISE_ADDRESSES` | unset | Reachable Docker host LAN/public IP addresses advertised for the published UDP range. |
 | `HERMES_BIN` | `/opt/hermes/.venv/bin/hermes` | Path to Hermes CLI binary |
 | `HERMES_AGENT_IMAGE` | `nousresearch/hermes-agent:latest` | Hermes Agent base image (used only during build) |
-| `WEBUI_IMAGE` | `hermes-web-ui-local:latest` | Web UI image (set to `ekkoye8888/hermes-web-ui` to use pre-built) |
+| `WEBUI_IMAGE` | `royaleabdu/ro-bot:latest` | Web UI image (set to `royaleabdu/ro-bot` to use the published image) |
 | `HERMES_DATA_DIR` | `./hermes_data` | Hermes runtime data directory |
 | `EKKO_STUDIO_DSH_ACP_TIMEOUT_MS` | `60000` (server) | DSH ACP control-request budget; legacy alias `HERMES_DSH_ACP_TIMEOUT_MS` |
 | `EKKO_STUDIO_ACP_TIMEOUT_MS` | `60000` (server) | Other native ACP control-request budget; legacy alias `HERMES_ACP_TIMEOUT_MS` |
@@ -63,7 +63,7 @@ PORT=16060 docker compose up -d
 Or create a `.env` file in the project root:
 
 ```
-WEBUI_IMAGE=ekkoye8888/hermes-web-ui
+WEBUI_IMAGE=royaleabdu/ro-bot
 PORT=6060
 ```
 

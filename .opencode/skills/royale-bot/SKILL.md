@@ -7,8 +7,8 @@ description: Local project knowledge for the royale-bot fork (formerly ekko-stud
 
 This repo is a **private fork** of `EKKO/learnAI/ekko-studio` (a local-first AI
 workspace: Vue 3 client + Koa server + Electron desktop + ESP32 MCU). The fork is
-being rebranded to **royale-bot** and is published to Docker Hub as
-`royaleabdu/hermes-web-ui`. It is **not** contributed upstream.
+being rebranded to **ro-bot** and is published to Docker Hub as
+`royaleabdu/ro-bot`. It is **not** contributed upstream.
 
 ## Ground rules (learned the hard way)
 - **No upstream PRs.** `origin` = `EKKO/learnAI/ekko-studio` (read-only reference).
@@ -107,19 +107,19 @@ kill -s USR1 1; sleep 1; node /tmp/prof.mjs'
   reported line (CDP `lineNumber` is 0-based → file line = +1) and grep the minified
   identifiers to see the original logic.
 - Confirm the running image matches the pushed one:
-  `docker image inspect royaleabdu/hermes-web-ui:latest --format '{{index .RepoDigests 0}}'`
+  `docker image inspect royaleabdu/ro-bot:latest --format '{{index .RepoDigests 0}}'`
   vs `docker inspect ekko-studio --format '{{.Image}}'` vs the `latest` `.Id`.
 
 ## Docker build + push (the working flow)
 ```bash
 # on the Windows dev box, in the repo root, on the branch to ship:
-docker build -t royaleabdu/hermes-web-ui:latest .
+docker build -t royaleabdu/ro-bot:latest .
 docker login -u royaleabdu        # Docker Hub PAT (Read & Write)
-docker push royaleabdu/hermes-web-ui:latest
+docker push royaleabdu/ro-bot:latest
 ```
 On the Synology NAS:
 ```yaml
-image: royaleabdu/hermes-web-ui:latest   # or pin @sha256:<digest>
+image: royaleabdu/ro-bot:latest   # or pin @sha256:<digest>
 ```
 ```bash
 sudo docker compose pull && sudo docker compose up -d

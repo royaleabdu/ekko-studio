@@ -52,7 +52,7 @@ hermes-web-ui update --no-open
 Use the repository's Compose file. The prebuilt image already contains an integrated Hermes Agent runtime.
 
 ```bash
-WEBUI_IMAGE=ekkoye8888/hermes-web-ui docker compose up -d
+WEBUI_IMAGE=royaleabdu/ro-bot docker compose up -d
 docker compose ps
 docker compose logs -f hermes-webui
 ```
@@ -68,8 +68,8 @@ Persistent data stays below `${HERMES_DATA_DIR}` (default `./hermes_data`), with
 To upgrade the prebuilt image, use the same `WEBUI_IMAGE` value for both operations:
 
 ```bash
-WEBUI_IMAGE=ekkoye8888/hermes-web-ui docker compose pull
-WEBUI_IMAGE=ekkoye8888/hermes-web-ui docker compose up -d --force-recreate
+WEBUI_IMAGE=royaleabdu/ro-bot docker compose pull
+WEBUI_IMAGE=royaleabdu/ro-bot docker compose up -d --force-recreate
 docker compose ps
 ```
 
