@@ -140,7 +140,13 @@ function sanitize(data: VoiceSettingsData): VoiceSettingsData {
 function load(): VoiceSettingsData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return sanitize({ ...DEFAULT, ...JSON.parse(raw) })
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, unknown>
+      // BUG-005: never read legacy plaintext provider API keys from localStorage.
+      // Provider secrets now live server-side; drop any previously stored keys.
+      for (const key of ['openaiApiKey', 'customApiKey', 'mimoApiKey', 'doubaoApiKey']) delete parsed[key]
+      return sanitize({ ...DEFAULT, ...parsed })
+    }
   } catch { /* ignore */ }
   return { ...DEFAULT }
 }
@@ -249,17 +255,14 @@ watch(
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         provider: provider.value,
         webspeechVoice: webspeechVoice.value,
-        openaiApiKey: openaiApiKey.value,
         openaiBaseUrl: openaiBaseUrl.value,
         openaiModel: openaiModel.value,
         openaiVoice: openaiVoice.value,
         customUrl: customUrl.value,
-        customApiKey: customApiKey.value,
         edgeUrl: edgeUrl.value,
         edgeVoice: edgeVoice.value,
         edgeRate: edgeRate.value,
         edgePitchHz: edgePitchHz.value,
-        mimoApiKey: mimoApiKey.value,
         mimoAuthMode: mimoAuthMode.value,
         mimoBaseUrl: mimoBaseUrl.value,
         mimoModel: mimoModel.value,
@@ -269,7 +272,6 @@ watch(
         mimoVoiceCloneFileName: mimoVoiceCloneFileName.value,
         mimoVoiceCloneFormat: mimoVoiceCloneFormat.value,
         mimoStylePrompt: mimoStylePrompt.value,
-        doubaoApiKey: doubaoApiKey.value,
         doubaoBaseUrl: doubaoBaseUrl.value,
         doubaoModel: doubaoModel.value,
         doubaoVoice: doubaoVoice.value,

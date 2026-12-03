@@ -447,7 +447,7 @@ export async function fetchSession(id: string, profile?: string | null): Promise
     const params = new URLSearchParams()
     if (profile) params.set('profile', profile)
     const query = params.toString()
-    const res = await request<{ session: SessionDetail }>(`/api/studio/sessions/${id}${query ? `?${query}` : ''}`)
+    const res = await request<{ session: SessionDetail }>(`/api/studio/sessions/${encodeURIComponent(id)}${query ? `?${query}` : ''}`)
     return res.session
   } catch {
     return null
@@ -498,7 +498,7 @@ export async function fetchHermesSession(id: string, profile?: string | null): P
     const params = new URLSearchParams()
     if (profile) params.set('profile', profile)
     const query = params.toString()
-    const res = await request<{ session: SessionDetail }>(`/api/studio/sessions/hermes/${id}${query ? `?${query}` : ''}`)
+    const res = await request<{ session: SessionDetail }>(`/api/studio/sessions/hermes/${encodeURIComponent(id)}${query ? `?${query}` : ''}`)
     return res.session
   } catch {
     return null
@@ -510,7 +510,7 @@ export async function deleteSession(id: string, profile?: string | null): Promis
     const params = new URLSearchParams()
     if (profile) params.set('profile', profile)
     const query = params.toString()
-    await request(`/api/studio/sessions/${id}${query ? `?${query}` : ''}`, { method: 'DELETE' })
+    await request(`/api/studio/sessions/${encodeURIComponent(id)}${query ? `?${query}` : ''}`, { method: 'DELETE' })
     return true
   } catch {
     return false

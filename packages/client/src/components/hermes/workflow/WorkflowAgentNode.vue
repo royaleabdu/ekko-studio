@@ -3,7 +3,7 @@ import { agentReasoningEffortOptions, agentReasoningEffortValue, modelReasoningE
 import NativeCodingAgentModelFields from '@/components/hermes/models/NativeCodingAgentModelFields.vue'
 import { isGlobalOnlyCodingAgent, agentMetadata } from "@/utils/agent-catalog"
 import DshSessionPresetSelect from "@/components/coding-agents/dsh/DshSessionPresetSelect.vue"
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { usePluginCatalog } from '@/composables/usePluginCatalog'
 import { Handle, Position, type NodeProps } from '@vue-flow/core'
 import { NodeResizer } from '@vue-flow/node-resizer'
@@ -14,7 +14,7 @@ import WorkflowFieldHelp from './WorkflowFieldHelp.vue'
 import type { WorkflowAgentNodeData, WorkflowAgentNodeEditableData } from './types'
 import type { ChatCodingAgentId, CodingAgentApiMode, CodingAgentId } from '@/api/coding-agents'
 import type { ProviderApiMode } from '@/api/studio/provider-api-mode'
-import { getFileDownloadUrl } from '@/api/studio/files'
+import { fetchFileBlob } from '@/api/studio/files'
 import { configuredProviderApiMode, canScopedCodingAgentUseProvider } from '@/utils/codingAgentProviders'
 
 import '@vue-flow/node-resizer/dist/style.css'
@@ -126,9 +126,52 @@ function imageName(path: string) {
   return path.split('/').pop() || path
 }
 
-function imageUrl(path: string) {
-  return getFileDownloadUrl(path, imageName(path))
+// BUG-006: render authenticated files via object URLs so the API token is never
+// placed into the DOM (no token in `img src` / `a href`).
+const objectUrls = ref<Record<string, string>>({})
+const loadingUrls = new Set<string>()
+
+function revokeObjectUrl(path: string) {
+  const url = objectUrls.value[path]
+  if (url) {
+    URL.revokeObjectURL(url)
+    const next = { ...objectUrls.value }
+    delete next[path]
+    objectUrls.value = next
+  }
 }
+
+async function ensureObjectUrl(path: string) {
+  if (objectUrls.value[path] || loadingUrls.has(path)) return
+  loadingUrls.add(path)
+  try {
+    const blob = await fetchFileBlob(path, imageName(path))
+    objectUrls.value = { ...objectUrls.value, [path]: URL.createObjectURL(blob)}
+  } catch (err) {
+    console.warn('[WorkflowAgentNode] failed to load attachment', path, err)
+  } finally {
+    loadingUrls.delete(path)
+  }
+}
+
+function imageUrl(path: string) {
+  return objectUrls.value[path] || ''
+}
+
+watch(
+  () => props.data.images,
+  (images) => {
+    for (const path of images) void ensureObjectUrl(path)
+    for (const path of Object.keys(objectUrls.value)) {
+      if (!images.includes(path)) revokeObjectUrl(path)
+    }
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => {
+  for (const path of Object.keys(objectUrls.value)) revokeObjectUrl(path)
+})
 
 function isImagePath(path: string) {
   return /\.(png|jpe?g|gif|webp|bmp|svg|ico)$/i.test(path.split('?')[0] || path)

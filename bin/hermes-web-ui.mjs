@@ -25,7 +25,6 @@ const LOGIN_LOCK_FILE = join(WEB_UI_HOME, '.login-lock.json')
 const WEB_UI_DB_FILE = join(WEB_UI_HOME, 'hermes-web-ui.db')
 const DEFAULT_PORT = 8648
 const DEFAULT_USERNAME = 'admin'
-const DEFAULT_PASSWORD = '123456'
 const DEFAULT_RESTART_GRACE_MS = 5000
 const DEFAULT_STOP_GRACE_MS = 15000
 const STOP_POLL_INTERVAL_MS = 500
@@ -203,7 +202,10 @@ function getRestartArgs(port, argv = process.argv) {
 
 function enableClientMode() {
   process.env.HERMES_WEB_UI_DISABLE_GATEWAY_AUTOSTART = '1'
-  process.env.CORS_ORIGINS = '*'
+  // BUG-029: do not blanket-allow every origin. Honor an explicit allow-list
+  // (comma-separated) when provided; otherwise fall back to '*'.
+  const configured = String(process.env.HERMES_WEB_UI_CORS_ORIGINS || '').trim()
+  process.env.CORS_ORIGINS = configured || '*'
 }
 
 function commandExists(command) {
@@ -583,7 +585,10 @@ async function resetDefaultLogin(options = {}) {
     `)
 
     const now = Date.now()
-    const passwordHash = hashPassword(DEFAULT_PASSWORD)
+    // BUG-004: never seed a static, well-known password. Generate a random
+    // one-time password and surface it once so the operator can capture it.
+    const generatedPassword = randomBytes(18).toString('base64url')
+    const passwordHash = hashPassword(generatedPassword)
     const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(DEFAULT_USERNAME)
     if (existing?.id) {
       db.prepare(
@@ -592,10 +597,11 @@ async function resetDefaultLogin(options = {}) {
          WHERE id = ?`
       ).run(passwordHash, now, existing.id)
       if (!silent) {
-        console.log(`  ✓ Reset default login: ${DEFAULT_USERNAME} / ${DEFAULT_PASSWORD}`)
+        console.log(`  ✓ Reset default login: ${DEFAULT_USERNAME} / ${generatedPassword}`)
         console.log(`    Database: ${WEB_UI_DB_FILE}`)
       }
-      return { path: WEB_UI_DB_FILE, username: DEFAULT_USERNAME, password: DEFAULT_PASSWORD, action: 'updated' }
+      console.log(`DEFAULT_LOGIN_PASSWORD=${generatedPassword}`)
+      return { path: WEB_UI_DB_FILE, username: DEFAULT_USERNAME, password: generatedPassword, action: 'updated' }
     }
 
     db.prepare(
@@ -603,10 +609,11 @@ async function resetDefaultLogin(options = {}) {
        VALUES (?, ?, 'super_admin', 'active', ?, ?)`
     ).run(DEFAULT_USERNAME, passwordHash, now, now)
     if (!silent) {
-      console.log(`  ✓ Created default login: ${DEFAULT_USERNAME} / ${DEFAULT_PASSWORD}`)
+      console.log(`  ✓ Created default login: ${DEFAULT_USERNAME} / ${generatedPassword}`)
       console.log(`    Database: ${WEB_UI_DB_FILE}`)
     }
-    return { path: WEB_UI_DB_FILE, username: DEFAULT_USERNAME, password: DEFAULT_PASSWORD, action: 'created' }
+    console.log(`DEFAULT_LOGIN_PASSWORD=${generatedPassword}`)
+    return { path: WEB_UI_DB_FILE, username: DEFAULT_USERNAME, password: generatedPassword, action: 'created' }
   } finally {
     db.close()
   }
@@ -634,7 +641,7 @@ Commands:
   status             Show server status
   plugins            Create, register and debug standalone plugins
   clear-login-locks  Delete the login IP lock file
-  reset-default-login Create or reset the default login (${DEFAULT_USERNAME} / ${DEFAULT_PASSWORD})
+  reset-default-login Create or reset the default login (prints a new random password)
   update             Update to latest version and restart
   upgrade            Alias for update
   version            Show version number

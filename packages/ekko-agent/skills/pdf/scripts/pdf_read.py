@@ -9,6 +9,16 @@ import os
 import sys
 
 
+def _csv_safe(value):
+    """BUG-016: neutralize CSV/formula injection from untrusted document cells."""
+    if value is None:
+        return ""
+    text = value if isinstance(value, str) else str(value)
+    if text[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
 def _reconfigure_stdio() -> None:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -46,7 +56,7 @@ def read_tables(path: str, password: str | None, csv_dir: str | None) -> dict:
                     os.makedirs(csv_dir, exist_ok=True)
                     csv_path = os.path.join(csv_dir, f"page{pageno}_table{tidx}.csv")
                     with open(csv_path, "w", encoding="utf-8", newline="") as fh:
-                        csv.writer(fh).writerows([[c if c is not None else "" for c in row] for row in table])
+                        csv.writer(fh).writerows([[_csv_safe(c) for c in row] for row in table])
                     written.append(csv_path)
     out = {"table_count": len(result), "tables": result}
     if csv_dir:

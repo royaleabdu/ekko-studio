@@ -75,8 +75,13 @@ const DEFAULT_EXPIRES_SECONDS = 60 * 60 * 24 * 30
 const MIN_EXPIRES_SECONDS = 1
 const MAX_EXPIRES_SECONDS = 60 * 60 * 24 * 365
 export const MODEL_RUN_EXPIRES_SECONDS = 60 * 60
+// BUG-037: cap model_run tokens to 24h even if the env override is larger.
+export const MODEL_RUN_MAX_EXPIRES_SECONDS = 60 * 60 * 24
 
-export function parseJwtExpirySeconds(value: string | undefined): number | null {
+export function parseJwtExpirySeconds(
+  value: string | undefined,
+  maxSeconds: number = MAX_EXPIRES_SECONDS,
+): number | null {
   const raw = value?.trim()
   if (!raw) return null
 
@@ -93,7 +98,7 @@ export function parseJwtExpirySeconds(value: string | undefined): number | null 
         : 1
   const seconds = amount * multiplier
   if (!Number.isSafeInteger(seconds)) return null
-  if (seconds < MIN_EXPIRES_SECONDS || seconds > MAX_EXPIRES_SECONDS) return null
+  if (seconds < MIN_EXPIRES_SECONDS || seconds > maxSeconds) return null
   return seconds
 }
 
@@ -102,7 +107,7 @@ export function getUserJwtExpiresSeconds(env: Record<string, string | undefined>
 }
 
 export function getModelRunJwtExpiresSeconds(env: Record<string, string | undefined> = process.env): number {
-  return parseJwtExpirySeconds(env.HERMES_WEB_UI_MODEL_RUN_JWT_EXPIRES_IN) ?? MODEL_RUN_EXPIRES_SECONDS
+  return parseJwtExpirySeconds(env.HERMES_WEB_UI_MODEL_RUN_JWT_EXPIRES_IN, MODEL_RUN_MAX_EXPIRES_SECONDS) ?? MODEL_RUN_EXPIRES_SECONDS
 }
 
 function base64UrlJson(value: unknown): string {

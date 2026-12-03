@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { bundledNode, webUiHome, webuiDir } from './paths'
 
 const DEFAULT_USERNAME = 'admin'
-const DEFAULT_PASSWORD = '123456'
 const EXEC_MAX_BUFFER = 1024 * 1024
 
 function resolveNodeForWebUiCli(): string {
@@ -21,12 +20,12 @@ function webUiCliScriptPath(): string {
   return join(webuiDir(), 'bin', 'hermes-web-ui.mjs')
 }
 
-async function runWebUiCliCommand(command: string): Promise<void> {
+async function runWebUiCliCommand(command: string): Promise<string> {
   const node = resolveNodeForWebUiCli()
   const script = webUiCliScriptPath()
   const home = webUiHome()
 
-  await new Promise<void>((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
     execFile(node, [script, command], {
       cwd: webuiDir(),
       env: {
@@ -37,9 +36,9 @@ async function runWebUiCliCommand(command: string): Promise<void> {
       },
       maxBuffer: EXEC_MAX_BUFFER,
       windowsHide: true,
-    }, (error, _stdout, stderr) => {
+    }, (error, stdout, stderr) => {
       if (!error) {
-        resolve()
+        resolve(typeof stdout === 'string' ? stdout : '')
         return
       }
       const detail = typeof stderr === 'string' && stderr.trim() ? stderr.trim() : error.message
@@ -48,8 +47,17 @@ async function runWebUiCliCommand(command: string): Promise<void> {
   })
 }
 
+function parseGeneratedPassword(stdout: string): string {
+  const match = stdout.match(/DEFAULT_LOGIN_PASSWORD=(\S+)/)
+  return match?.[1] ?? ''
+}
+
 export async function resetDesktopDefaultLogin(): Promise<{ username: string; password: string }> {
-  await runWebUiCliCommand('reset-default-login')
+  const resetOutput = await runWebUiCliCommand('reset-default-login')
   await runWebUiCliCommand('clear-login-locks')
-  return { username: DEFAULT_USERNAME, password: DEFAULT_PASSWORD }
+  const password = parseGeneratedPassword(resetOutput)
+  if (!password) {
+    throw new Error('Reset login did not return a generated password; check the Web UI CLI output.')
+  }
+  return { username: DEFAULT_USERNAME, password }
 }

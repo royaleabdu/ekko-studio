@@ -337,8 +337,9 @@ async function fetchOpenaiCompatibleModels(kind: ProbeKind, baseUrl: string, api
   })
 
   if (!res.ok) {
-    const body = await res.text().catch(() => '')
-    throw new Error(`Model discovery returned ${res.status}: ${body || res.statusText}`)
+    // Do not reflect the upstream response body: it can leak internal/metadata
+    // content when the base URL points at an internal service (SSRF reflection).
+    throw new Error(`Model discovery returned ${res.status}: ${res.statusText || 'request failed'}`)
   }
 
   const payload = await res.json().catch(() => null) as { data?: Array<{ id?: unknown }> } | null

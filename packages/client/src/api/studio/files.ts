@@ -140,6 +140,29 @@ export function getFileDownloadUrl(relativePath: string, fileName?: string, prof
   return `${base}/api/studio/files/download?${params.toString()}`
 }
 
+/**
+ * BUG-006: build the download path WITHOUT embedding the API token in the query.
+ * Use this (via fetchFileBlob) anywhere the URL is placed into the DOM
+ * (`<img src>`/`<a href>`), where a token would leak via Referer/history.
+ */
+export function buildFileDownloadPath(relativePath: string, fileName?: string, profile?: string | null): string {
+  const params = new URLSearchParams({ path: relativePath })
+  if (fileName) params.set('name', fileName)
+  const explicitProfile = normalizeProfile(profile)
+  const profileName = profile === undefined ? getActiveProfileName() : explicitProfile
+  if (profileName) params.set('profile', profileName)
+  return `/api/studio/files/download?${params.toString()}`
+}
+
+export async function fetchFileBlob(
+  relativePath: string,
+  fileName?: string,
+  profile?: string | null,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  return fetchAuthenticatedBlob(buildFileDownloadPath(relativePath, fileName, profile), { profile, signal })
+}
+
 export async function fetchFilePreviewBlob(
   path: string,
   profile?: string | null,

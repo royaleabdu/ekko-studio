@@ -48,14 +48,25 @@ export async function renameWithoutOverwrite(source: string, destination: string
     }
     await mkdir(destination)
   } else {
-    const reservation = await open(destination, 'wx')
-    await reservation.close()
+    // BUG-039: keep reservation + rename in one try so a failed close()/rename
+    // does not leave an empty reservation file behind. Only remove the target
+    // if THIS call created the reservation (never delete a pre-existing file).
+    let reserved = false
+    try {
+      const reservation = await open(destination, 'wx')
+      reserved = true
+      await reservation.close()
+      await rename(source, destination)
+    } catch (error) {
+      if (reserved) await unlink(destination).catch(() => {})
+      throw error
+    }
+    return
   }
   try {
     await rename(source, destination)
   } catch (error) {
-    if (entry.isDirectory()) await rmdir(destination)
-    else await unlink(destination)
+    await rmdir(destination)
     throw error
   }
 }

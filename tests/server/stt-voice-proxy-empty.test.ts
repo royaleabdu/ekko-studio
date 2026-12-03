@@ -46,6 +46,9 @@ async function close(server: Server) {
 }
 
 beforeAll(async () => {
+  // BUG-001: the SSRF guard blocks private IPs by default; this suite targets a
+  // local 127.0.0.1 fixture, so opt out explicitly for the test process.
+  process.env.HERMES_ALLOW_PRIVATE_TTS_BASEURL = '1'
   upstream = createServer(async (req, res) => {
     upstreamCalls++
     expect(req.url).toBe('/v1/audio/transcriptions')
@@ -62,7 +65,10 @@ beforeAll(async () => {
   proxyUrl = await listen(proxy)
 })
 
-afterAll(async () => { await Promise.all([close(proxy), close(upstream)]) })
+afterAll(async () => {
+  delete process.env.HERMES_ALLOW_PRIVATE_TTS_BASEURL
+  await Promise.all([close(proxy), close(upstream)])
+})
 beforeEach(() => {
   upstreamStatus = 200
   upstreamBody = JSON.stringify({ text: '' })

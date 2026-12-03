@@ -2403,7 +2403,7 @@ export class ChatStorage {
 
     saveMessageRoutingContext(input: { messageId: string; roomId: string; messageHash: string; requesterMemberId: string; requesterAuthUserId?: number | null }): boolean {
         try { this.db()?.prepare(`INSERT OR IGNORE INTO gc_message_routing_contexts (messageId, roomId, messageHash, requesterMemberId, requesterAuthUserId, createdAt) VALUES (?, ?, ?, ?, ?, ?)`)
-          .run(input.messageId, input.roomId, input.messageHash, input.requesterMemberId, input.requesterAuthUserId ?? null, Date.now()); return true } catch { return false }
+          .run(input.messageId, input.roomId, input.messageHash, input.requesterMemberId, input.requesterAuthUserId ?? null, Date.now()); return true } catch (err) { logger.warn(`[GroupChat] saveMessageRoutingContext failed for ${input.messageId}: ${(err as Error)?.message || err}`); return false }
     }
 
     getMessageRoutingDecision(messageId: string): GroupRoutingDecision | null {
@@ -2412,7 +2412,7 @@ export class ChatStorage {
 
     saveRoutingSuggestion(decision: GroupRoutingDecision): boolean {
         try { this.db()?.prepare(`INSERT OR IGNORE INTO gc_message_routing_decisions (messageId, roomId, messageHash, candidateHash, configHash, targetAgentId, targetAgentName, mode, status, queueId, confidence, handoffComplete, loopDetected, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .run(decision.messageId,decision.roomId,decision.messageHash,decision.candidateHash,decision.configHash,decision.targetAgentId,decision.targetAgentName,decision.mode,decision.status,decision.queueId,decision.confidence,decision.handoffComplete == null ? null : decision.handoffComplete ? 1 : 0,decision.loopDetected == null ? null : decision.loopDetected ? 1 : 0,decision.createdAt,decision.updatedAt); return true } catch { return false }
+          .run(decision.messageId,decision.roomId,decision.messageHash,decision.candidateHash,decision.configHash,decision.targetAgentId,decision.targetAgentName,decision.mode,decision.status,decision.queueId,decision.confidence,decision.handoffComplete == null ? null : decision.handoffComplete ? 1 : 0,decision.loopDetected == null ? null : decision.loopDetected ? 1 : 0,decision.createdAt,decision.updatedAt); return true } catch (err) { logger.warn(`[GroupChat] saveRoutingSuggestion failed for ${decision.messageId}: ${(err as Error)?.message || err}`); return false }
     }
 
     markRoutingSuggestionQueued(messageId: string, queueId: string | null): GroupRoutingDecision | null {
@@ -2432,7 +2432,7 @@ export class ChatStorage {
           const sequence=Number((db.prepare('SELECT COALESCE(MAX(sequence),0)+1 sequence FROM gc_execution_queue WHERE roomId=?').get(decision.roomId) as any).sequence);const queueId=randomUUID();const now=Date.now()
           db.prepare(`INSERT INTO gc_execution_queue (id,roomId,messageId,targetAgentId,targetAgentName,requesterMemberId,cancelCapabilityHash,textSummary,sequence,status,createdAt) VALUES (?,?,?,?,?,?,?,?,?,'queued',?)`).run(queueId,decision.roomId,decision.messageId,decision.targetAgentId,decision.targetAgentName,requesterMemberId,'',text.replace(/\s+/g,' ').slice(0,160),sequence,now)
           db.prepare(`INSERT INTO gc_message_routing_claims (messageId,roomId,targetAgentId,queueId,status,createdAt,updatedAt) VALUES (?,?,?,?,'queued',?,?)`).run(decision.messageId,decision.roomId,decision.targetAgentId,queueId,now,now)
-          const next={...decision,status:'queued' as const,queueId,updatedAt:now};db.prepare(`INSERT INTO gc_message_routing_decisions (messageId,roomId,messageHash,candidateHash,configHash,targetAgentId,targetAgentName,mode,status,queueId,confidence,handoffComplete,loopDetected,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(next.messageId,next.roomId,next.messageHash,next.candidateHash,next.configHash,next.targetAgentId,next.targetAgentName,next.mode,next.status,next.queueId,next.confidence,next.handoffComplete == null ? null : next.handoffComplete ? 1 : 0,next.loopDetected == null ? null : next.loopDetected ? 1 : 0,next.createdAt,next.updatedAt);return next})}catch{return null}
+          const next={...decision,status:'queued' as const,queueId,updatedAt:now};db.prepare(`INSERT INTO gc_message_routing_decisions (messageId,roomId,messageHash,candidateHash,configHash,targetAgentId,targetAgentName,mode,status,queueId,confidence,handoffComplete,loopDetected,createdAt,updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(next.messageId,next.roomId,next.messageHash,next.candidateHash,next.configHash,next.targetAgentId,next.targetAgentName,next.mode,next.status,next.queueId,next.confidence,next.handoffComplete == null ? null : next.handoffComplete ? 1 : 0,next.loopDetected == null ? null : next.loopDetected ? 1 : 0,next.createdAt,next.updatedAt);return next})}catch(err){logger.warn(`[GroupChat] auto-routing claim failed for ${decision.messageId}: ${(err as Error)?.message || err}`);return null}
     }
 
     enqueueExecutionQueueItem(input: {
@@ -4884,6 +4884,9 @@ export class GroupChatServer {
 
         const member = room.getOnlineMemberBySocketId(socketId)
         if (!this.canPersistAgentMessageForCurrentSession(roomId, member, data)) {
+            // BUG-012: drop any trusted metadata registered for this (now stale) reply
+            // so the per-message map does not grow on rejected runs.
+            this.consumeTrustedAgentMessageMetadata(roomId, this.normalizeClientMessageId(data.id) || '')
             ack?.({ error: 'Stale room session' })
             return
         }
@@ -5328,6 +5331,8 @@ export class GroupChatServer {
         if(!joined||joined.member.source!=='human'){ack?.({error:'Not authorized'});return}
         const decision=this.storage.getMessageRoutingDecision(messageId); const source=this.storage.getMessage(messageId)
         if(!decision||decision.status!=='suggested'||decision.roomId!==roomId||!decision.targetAgentId||!source){ack?.({error:'Suggestion is no longer available'});return}
+        // BUG-025: only the member who sent the original message may accept its routing suggestion.
+        if(String(source.senderId)!==String(joined.member.id)){ack?.({error:'Not authorized'});return}
         const result=await this.agentClients.processMentions(roomId,{messageId:source.id,content:contentToText(source.content),senderName:source.senderName,senderId:source.senderId,timestamp:source.timestamp,role:'user',mentions:[{type:'agent',participantId:decision.targetAgentId}]})
         if(result.deliveredCount!==1){ack?.({error:result.errors[0]||'Agent is unavailable'});return}
         const queue=this.storage.listQueuedExecutionItems(roomId).find((item:any)=>item.messageId===messageId&&item.targetAgentId===decision.targetAgentId)

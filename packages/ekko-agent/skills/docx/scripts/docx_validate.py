@@ -61,6 +61,22 @@ def validate(path: str) -> dict:
         return {"ok": False, "issues": issues}
 
     names = set(zf.namelist())
+
+    # BUG-017: guard against zip bombs before any member is decompressed.
+    max_member = 64 * 1024 * 1024
+    max_total = 256 * 1024 * 1024
+    total = 0
+    oversized = None
+    for info in zf.infolist():
+        total += info.file_size
+        if info.file_size > max_member and oversized is None:
+            oversized = info.filename
+    if oversized is not None or total > max_total:
+        _issue(issues, "error", "zip-resource-exhaustion",
+               f"archive expands beyond safe limits "
+               f"(member={oversized}, total={total} bytes)")
+        return {"ok": False, "issues": issues}
+
     bad = zf.testzip()
     if bad is not None:
         _issue(issues, "error", "corrupt-member", f"CRC check failed: {bad}")

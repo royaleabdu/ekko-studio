@@ -34,6 +34,16 @@ def to_text(value):
     return value
 
 
+def _csv_safe(value):
+    """BUG-016: neutralize CSV/formula injection from untrusted spreadsheet cells."""
+    if value is None:
+        return ""
+    text = value if isinstance(value, str) else str(value)
+    if text[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=".xlsx sheet -> CSV exporter.")
     ap.add_argument("file", help="input .xlsx path")
@@ -53,7 +63,7 @@ def main(argv=None):
         writer = csv.writer(fh, delimiter=args.delimiter)
         count = 0
         for row in ws.iter_rows(values_only=True):
-            writer.writerow([to_text(v) for v in row])
+            writer.writerow([_csv_safe(to_text(v)) for v in row])
             count += 1
 
     print(json.dumps({"ok": True, "output": args.output, "sheet": ws.title,

@@ -54,6 +54,29 @@ async function build(directory: string, signal: AbortSignal): Promise<void> {
     if (pkg.scripts?.['harness:check']) await runBuildScript(directory, 'harness:check', signal)
   }
 }
+// BUG-008: plugin build scripts are third-party code. Do not hand them the
+// server's full environment (API keys, OAuth tokens, HERMES_* secrets). Pass
+// only a minimal allowlist plus explicitly-added launch vars.
+const PLUGIN_BUILD_ENV_KEYS = new Set([
+  'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TERM',
+  'TMP', 'TEMP', 'TMPDIR',
+  'LANG', 'LANGUAGE', 'TZ',
+  'SystemRoot', 'WINDIR', 'ComSpec', 'PATHEXT',
+  'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA',
+  'ProgramFiles', 'ProgramFiles(x86)', 'ProgramW6432',
+  'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY',
+  'http_proxy', 'https_proxy', 'no_proxy',
+  'NODE_PATH', 'NODE_EXTRA_CA_CERTS',
+])
+function pluginBuildEnv(): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue
+    if (PLUGIN_BUILD_ENV_KEYS.has(key) || key.startsWith('LC_')) env[key] = value
+  }
+  env.ELECTRON_RUN_AS_NODE = '1'
+  return env
+}
 async function runBuildScript(directory: string, script: string, signal: AbortSignal): Promise<void> {
   const args = ['run', script], npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'
   const command = process.platform === 'win32' ? windowsCmdShimExecution(npm, args) : { command: npm, args }
@@ -62,7 +85,7 @@ async function runBuildScript(directory: string, script: string, signal: AbortSi
     const child = spawn(command.command, command.args, { cwd: directory, windowsHide: true, detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
       ...('windowsVerbatimArguments' in command ? { windowsVerbatimArguments: true } : {}),
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      env: pluginBuildEnv(),
     })
     let output = '', bytes = 0, failure = ''
     const stop = (reason: string) => {

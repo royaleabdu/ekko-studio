@@ -55,7 +55,8 @@ def render(pptx_path, out_dir, prefix, dpi):
         if proc.returncode != 0 or not pdfs:
             raise SystemExit(f"soffice PDF conversion failed: {proc.stderr}")
         pdf = pdfs[0]
-        out_prefix = os.path.join(out_dir, prefix)
+        # BUG-031: keep the prefix inside out_dir (strip any path components).
+        out_prefix = os.path.join(out_dir, os.path.basename(prefix))
         proc = subprocess.run(
             [splitter, "-png", "-r", str(dpi), pdf, out_prefix],
             capture_output=True, text=True, encoding="utf-8",

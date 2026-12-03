@@ -1,5 +1,5 @@
 import { readFile, stat as fsStat, readdir, mkdir, rm, copyFile as fsCopyFile, writeFile as fsWriteFile } from 'fs/promises'
-import { resolve, normalize, isAbsolute, basename, join } from 'path'
+import { resolve, normalize, basename, join } from 'path'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { existsSync, readFileSync } from 'fs'
@@ -8,9 +8,15 @@ import YAML from 'js-yaml'
 import { config } from '../../public/config'
 import { getActiveProfileDir, getProfileDir } from '../../public/profile-config'
 import { MAX_DOWNLOAD_SIZE, MAX_EDIT_SIZE, isSensitivePath } from './file-policy'
-import { isPathWithin, relativePathFromBase } from './path'
+import { isPathWithin, relativePathFromBase, normalizePlatformPath, validatePath } from './path'
 
 export { MAX_DOWNLOAD_SIZE, MAX_EDIT_SIZE, isSensitivePath } from './file-policy'
+// BUG-038: single source of truth for path validation (was duplicated here).
+export { normalizePlatformPath, validatePath } from './path'
+
+function hasTraversalSegment(filePath: string): boolean {
+  return filePath.replace(/\\/g, '/').split('/').some(part => part === '..')
+}
 
 const execFileAsync = promisify(execFile)
 const execOpts = { windowsHide: true }
@@ -96,32 +102,8 @@ export interface TerminalConfig {
 
 /**
  * Validate a file path: must be absolute and not contain '..' traversal.
+ * (Re-exported from ./path — see BUG-038.)
  */
-export function normalizePlatformPath(filePath: string, platform = process.platform): string {
-  if (platform !== 'win32') return filePath
-  const msysDrivePath = filePath.match(/^\/([a-zA-Z])(?:\/(.*))?$/)
-  if (!msysDrivePath) return filePath
-  const [, drive, rest = ''] = msysDrivePath
-  return `${drive.toUpperCase()}:\\${rest.replace(/\//g, '\\')}`
-}
-
-function hasTraversalSegment(filePath: string): boolean {
-  return filePath.replace(/\\/g, '/').split('/').some(part => part === '..')
-}
-
-export function validatePath(filePath: string): string {
-  if (!filePath) throw Object.assign(new Error('Missing file path'), { code: 'missing_path' })
-  const platformPath = normalizePlatformPath(filePath)
-  if (hasTraversalSegment(platformPath)) {
-    throw Object.assign(new Error('Invalid file path'), { code: 'invalid_path' })
-  }
-  const resolved = resolve(platformPath)
-  const normalized = normalize(resolved)
-  if (!isAbsolute(normalized)) {
-    throw Object.assign(new Error('Path must be absolute'), { code: 'invalid_path' })
-  }
-  return normalized
-}
 
 /**
  * Check if a path is inside the upload directory.

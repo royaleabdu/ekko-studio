@@ -447,7 +447,7 @@ export async function getRoomDetail(
     if (options.before) params.set('before', options.before)
     if (options.history) params.set('history', '1')
     const query = params.toString()
-    return request(`/api/studio/group-chat/rooms/${roomId}${query ? `?${query}` : ''}`)
+    return request(`/api/studio/group-chat/rooms/${encodeURIComponent(roomId)}${query ? `?${query}` : ''}`)
 }
 
 export async function joinRoomByCode(code: string): Promise<{ room: RoomInfo }> {
@@ -455,7 +455,7 @@ export async function joinRoomByCode(code: string): Promise<{ room: RoomInfo }> 
 }
 
 export async function updateInviteCode(roomId: string, inviteCode: string): Promise<{ success: boolean }> {
-    return request(`/api/studio/group-chat/rooms/${roomId}/invite-code`, {
+    return request(`/api/studio/group-chat/rooms/${encodeURIComponent(roomId)}/invite-code`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ inviteCode }),

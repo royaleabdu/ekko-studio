@@ -1213,9 +1213,11 @@ async function recoverUnexpectedWebUiExit(details: { code: number | null; signal
   if (!serverUrl) await loadServiceFailurePage(error)
 }
 
-ipcMain.handle('hermes-desktop:get-token', () => {
+ipcMain.handle('hermes-desktop:get-token', event => {
   // The shared token authorizes the locally spawned server only. Never hand
   // it to a remote page: it is useless there and would leak desktop state.
+  // BUG-015: only trusted Studio windows may read the token (defense-in-depth).
+  if (!isTrustedDesktopWindowSender(event.sender)) return ''
   return activeRemoteServerUrl ? '' : getToken()
 })
 ipcMain.handle('hermes-desktop:restart-app', event => {

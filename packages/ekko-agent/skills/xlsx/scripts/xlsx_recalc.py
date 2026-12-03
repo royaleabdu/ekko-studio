@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -78,13 +79,17 @@ def main(argv=None):
         return 0
 
     with tempfile.TemporaryDirectory() as tmp:
+        # BUG-032: preserve the existing environment and only override HOME /
+        # prepend the soffice directory to PATH (as_posix() is wrong on Windows).
+        env = dict(os.environ)
+        env["HOME"] = tmp
+        env["PATH"] = str(Path(soffice).parent) + os.pathsep + env.get("PATH", "")
         proc = subprocess.run(
             [soffice, "--headless", "--calc", "--convert-to", "xlsx:Calc "
              "MS Excel 2007 XML", "--outdir", tmp, str(src)],
             capture_output=True, text=True, encoding="utf-8",
             timeout=args.timeout,
-            env={"HOME": tmp, "PATH": Path(soffice).parent.as_posix()
-                 + ":/usr/bin:/bin"})
+            env=env)
         produced = Path(tmp) / (src.stem + ".xlsx")
         if proc.returncode != 0 or not produced.exists():
             print(json.dumps({"ok": False,

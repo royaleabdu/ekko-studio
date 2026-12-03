@@ -60,7 +60,11 @@ export async function handlePluginAgentRun(
   const current = () => states.get(sessionId) === state && state.activeRunMarker === runId && !signal.aborted
   const emit = (event: string, payload: Record<string, unknown>) => {
     const value = { ...payload, event, session_id: sessionId, run_id: runId, queue_id: data.queue_id }
-    if (!['run.completed', 'run.failed', 'abort.completed'].includes(event)) state.events.push({ event, data: value })
+    if (!['run.completed', 'run.failed', 'abort.completed'].includes(event)) {
+      state.events.push({ event, data: value })
+      // BUG-026: cap the buffer (matches handle-ekko-agent-run) so long runs don't grow it unbounded.
+      if (state.events.length > 200) state.events.splice(0, state.events.length - 200)
+    }
     nsp.to(`session:${sessionId}`).emit(event, value)
     data.onEvent?.(event, value)
   }

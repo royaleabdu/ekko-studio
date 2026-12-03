@@ -382,6 +382,16 @@ export class AgentClient implements GroupAgentExecutor {
     private bridgeContextCache = new Map<string, BridgeContextCache>()
     private workspaceDiffRuns = new Map<string, WorkspaceDiffRunState>()
     private interruptVersions = new Map<string, number>()
+    // BUG-007/BUG-020: per-run sessionIds are unique (randomUUID); cap these
+    // caches so long-lived group agents don't accumulate entries without bound.
+    private static readonly RUN_CACHE_LIMIT = 1024
+    private setBoundedRunCache<K, V>(map: Map<K, V>, key: K, value: V, limit = AgentClient.RUN_CACHE_LIMIT): void {
+        map.set(key, value)
+        if (map.size > limit) {
+            const oldest = map.keys().next().value
+            if (oldest !== undefined) map.delete(oldest)
+        }
+    }
     private activeSessions = new Map<string, string>()
     private workspaceDiffBroadcaster: WorkspaceDiffBroadcaster | null = null
     private chatRunService: GroupChatRunService | null = null
@@ -795,7 +805,7 @@ export class AgentClient implements GroupAgentExecutor {
     ): void {
         const fixedContextTokens = this.finiteToken(data.fixed_context_tokens)
         if (fixedContextTokens == null) return
-        this.bridgeContextCache.set(sessionId, {
+        this.setBoundedRunCache(this.bridgeContextCache, sessionId, {
             fixedContextTokens,
             instructions,
             systemPromptTokens: this.finiteToken(data.system_prompt_tokens),
@@ -909,7 +919,7 @@ export class AgentClient implements GroupAgentExecutor {
     }
 
     private markSessionInterrupted(sessionId: string): void {
-        this.interruptVersions.set(sessionId, this.interruptVersion(sessionId) + 1)
+        this.setBoundedRunCache(this.interruptVersions, sessionId, this.interruptVersion(sessionId) + 1)
     }
 
     private replySessionIsCurrent(roomId: string, sessionId: string, interruptVersion: number): boolean {

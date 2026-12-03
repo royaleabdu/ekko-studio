@@ -85,12 +85,17 @@ def extract_images(path: str, outdir: str) -> list:
     os.makedirs(outdir, exist_ok=True)
     written = []
     with zipfile.ZipFile(path) as zf:
-        for name in zf.namelist():
-            if name.startswith("word/media/"):
-                target = os.path.join(outdir, os.path.basename(name))
-                with open(target, "wb") as f:
-                    f.write(zf.read(name))
-                written.append(target)
+        # BUG-017: skip members that would exhaust memory/disk (zip bomb guard).
+        max_member = 64 * 1024 * 1024
+        for info in zf.infolist():
+            if not info.filename.startswith("word/media/"):
+                continue
+            if info.file_size > max_member:
+                continue
+            target = os.path.join(outdir, os.path.basename(info.filename))
+            with open(target, "wb") as f:
+                f.write(zf.read(info.filename))
+            written.append(target)
     return written
 
 

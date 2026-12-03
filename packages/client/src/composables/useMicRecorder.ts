@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, onScopeDispose } from 'vue'
 
 export type MicRecorderStatus = 'idle' | 'requesting' | 'recording' | 'stopping' | 'error'
 
@@ -364,6 +364,12 @@ export function useMicRecorder(options: MicRecorderOptions = {}) {
     cancelPendingStop()
     setIdleState()
   }
+
+  // BUG-011: release the microphone stream and timers when the scope unmounts,
+  // otherwise recording continues after the component is gone.
+  onScopeDispose(() => {
+    clearSession()
+  })
 
   return {
     state,

@@ -39,7 +39,9 @@ def convert(
         destination = Path(output_dir)
         destination.mkdir(parents=True, exist_ok=True)
         for name, image_data in rendered.images.items():
-            image_path = destination / name
+            # BUG-018: marker image names are influenced by the input document;
+            # strip any directory components to prevent path traversal.
+            image_path = destination / Path(name).name
             if hasattr(image_data, "save"):
                 image_data.save(image_path)
             else:

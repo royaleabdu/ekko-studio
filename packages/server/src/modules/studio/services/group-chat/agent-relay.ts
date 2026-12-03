@@ -1455,10 +1455,10 @@ export class GroupAgentRelayServer {
             await this.groupChatServer.agentClients.removeAgentFromRoom(connector!.roomId, connector!.agentId)
             storage.removeRoomAgent(connector!.roomId, connector!.roomAgentId)
             this.groupChatServer.broadcastRoomAgents(connector!.roomId)
-          })()
+          })().catch(error => logger.warn(error, '[GroupAgentRelay] connector.revoke cleanup failed'))
         })
       })
-      socket.on('disconnect', () => { void this.handleDisconnect(connector!.id, connector!.roomId, executor) })
+      socket.on('disconnect', () => { void this.handleDisconnect(connector!.id, connector!.roomId, executor).catch(error => logger.warn(error, '[GroupAgentRelay] handleDisconnect failed')) })
     } catch (error) {
       proxy?.disconnect()
       if (pairingRequestId) releaseGroupAgentPairingClaim(pairingRequestId)

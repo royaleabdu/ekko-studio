@@ -36,6 +36,16 @@ from datetime import date, datetime, time
 from openpyxl import load_workbook
 
 
+def _csv_safe(value):
+    """BUG-016: neutralize CSV/formula injection from untrusted spreadsheet cells."""
+    if value is None:
+        return ""
+    text = value if isinstance(value, str) else str(value)
+    if text[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
 def jsonable(value):
     if isinstance(value, (datetime, date, time)):
         return value.isoformat()
@@ -143,12 +153,12 @@ def main(argv=None):
         if args.out:
             with open(args.out, "w", newline="", encoding=args.encoding) as fh:
                 csv.writer(fh).writerows(
-                    [["" if v is None else v for v in r] for r in rows])
+                    [[_csv_safe(v) for v in r] for r in rows])
             print(json.dumps({"ok": True, "out": args.out, "rows": len(rows)}))
         else:
             w = csv.writer(sys.stdout)
             for r in rows:
-                w.writerow(["" if v is None else v for v in r])
+                w.writerow([_csv_safe(v) for v in r])
     return 0
 
 

@@ -7,6 +7,18 @@ import { killOwnedProcessTree } from '../../studio/public/process-tree'
 import { isolatedCodingAgentChildEnv } from './runtime/child-env'
 import { assertDshMcpProbeIsLiteral, readDshMcpServers, updateDshMcpServer } from './dsh/config'
 
+// BUG-027: MCP connection errors may embed connection strings or tokens.
+// Redact credentials and cap length before the message reaches the logs.
+function sanitizeMcpError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error)
+  const redacted = raw
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+:[^/\s@]+@/gi, '$1[redacted]@')
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/sk-[A-Za-z0-9_-]{12,}/g, 'sk-[redacted]')
+    .replace(/(api[_-]?key|token|secret|password)=[^\s&]+/gi, '$1=[redacted]')
+  return redacted.length > 400 ? `${redacted.slice(0, 400)}…` : redacted
+}
+
 const STUDIO_MANAGED_NAMES = new Set([
   'hermes-studio-api',
   'hermes-studio-browser',
@@ -287,7 +299,8 @@ export async function isolateUnhealthyRuntimeMcpServers(
   }
   await writeFile(configPath, updated, 'utf-8')
   for (const [name, error] of unhealthy) {
-    logger.warn({ agentId, name, error }, '[coding-agent-mcp] excluded unhealthy MCP server from current runtime')
+    // BUG-027: connection errors can embed connection strings/tokens; redact before logging.
+    logger.warn({ agentId, name, error: sanitizeMcpError(error) }, '[coding-agent-mcp] excluded unhealthy MCP server from current runtime')
   }
   return [...unhealthy.keys()]
 }
